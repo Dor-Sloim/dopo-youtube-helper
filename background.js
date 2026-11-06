@@ -1,33 +1,14 @@
-let lastClosedTabId = null;
+let justClosed = false;
 
-chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
-  console.log("Tab closed:", tabId);
-  lastClosedTabId = tabId;
+chrome.tabs.onRemoved.addListener(() => (justClosed = true));
+
+// After a tab closes, resume the YouTube video in the tab Chrome lands on.
+// Non-watch tabs have no listener, so their sendMessage rejects: ignored.
+chrome.tabs.onActivated.addListener(({ tabId }) => {
+  if (justClosed) chrome.tabs.sendMessage(tabId, "play").catch(() => {});
+  justClosed = false;
 });
 
-chrome.tabs.onActivated.addListener((activeInfo) => {
-  console.log("Tab activated:", activeInfo.tabId);
-
-  if (lastClosedTabId !== null) {
-    chrome.tabs.get(activeInfo.tabId, (tab) => {
-      if (tab.url.includes("youtube.com/watch")) {
-        console.log("includes youtube");
-
-        try {
-          chrome.tabs.sendMessage(activeInfo.tabId, {
-            action: "showSwitchedPrompt",
-          });
-        } catch (error) {
-          console.error("Error sending message:", error);
-        }
-      }
-    });
-    lastClosedTabId = null;
-  }
-});
-
-chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  if (request.action === "closeTab") {
-    chrome.tabs.remove(sender.tab.id);
-  }
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (msg === "close") chrome.tabs.remove(sender.tab.id);
 });
