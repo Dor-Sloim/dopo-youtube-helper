@@ -1,10 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Dopo Youtube Helper",
-  "version": "1.1",
-  "permissions": ["storage"],
+  "version": "1.2",
+  "permissions": ["storage", "activeTab", "scripting"],
+  "action": { "default_title": "Dopo Youtube Helper: click to show/hide the panel.\nBadge ON = this tab closes when its video ends." },
   "content_scripts": [
-    { "matches": ["*://www.youtube.com/watch*"], "js": ["content.js"], "css": ["ui.css"] }
+    { "matches": ["*://www.youtube.com/*"], "js": ["content.js"], "css": ["ui.css"] }
   ],
   "background": { "service_worker": "background.js" }
 }
