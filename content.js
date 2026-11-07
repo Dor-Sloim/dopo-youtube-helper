@@ -1,6 +1,6 @@
 // Hidden panel, shown/hidden by clicking the toolbar icon (background.js).
 // Badge on the icon: ON = this tab closes when its video ends, OFF = it stays open.
-// Block scope: background.js may inject this file into a tab that ran an older copy.
+// Block scope: background.js re-injects this file into open tabs after an install/reload.
 {
   document.getElementById("dopo-yt")?.remove(); // left by a copy from before an extension reload
 
@@ -21,8 +21,8 @@
   const len = el("b", {}, "–");
   const now = el("b", {}, "–");
   const bar = el("progress", { max: 1, value: 0 });
-  const closeBox = el("input", { type: "checkbox" }); // this tab only
-  const defBox = el("input", { type: "checkbox" }); // saved default for new tabs
+  const allBox = el("input", { type: "checkbox" }); // saved, shared by every tab
+  const keepBox = el("input", { type: "checkbox" }); // this tab only, until it's reloaded
   const ui = el(
     "div",
     { id: "dopo-yt", hidden: true },
@@ -35,17 +35,22 @@
     el("p", {}, "Video length", len),
     el("p", {}, "Current time", now),
     bar,
-    el("label", {}, closeBox, "Close this tab when the video ends"),
-    el("label", { className: "def" }, defBox, "Close new tabs by default")
+    el("label", {}, allBox, "Close tabs when the video ends"),
+    el("label", { className: "sub" }, keepBox, "Keep this tab open")
   );
 
-  const sendState = () => chrome.runtime.sendMessage({ closing: closeBox.checked });
-  closeBox.onchange = sendState;
-  defBox.onchange = () => chrome.storage.sync.set({ isCloseTabEnabled: defBox.checked });
-  chrome.storage.sync.get("isCloseTabEnabled", (r) => {
-    closeBox.checked = defBox.checked = !!r.isCloseTabEnabled;
-    sendState();
-  });
+  const closing = () => allBox.checked && !keepBox.checked;
+  const sendState = () => chrome.runtime.sendMessage({ closing: closing() });
+  const load = () =>
+    chrome.storage.local.get("closeOnEnd", (r) => {
+      allBox.checked = !!r.closeOnEnd;
+      keepBox.disabled = !allBox.checked;
+      sendState();
+    });
+  allBox.onchange = () => chrome.storage.local.set({ closeOnEnd: allBox.checked }); // onChanged updates every tab
+  keepBox.onchange = sendState;
+  chrome.storage.onChanged.addListener(load);
+  load();
   document.body.append(ui);
 
   // The watched video only: not ads, hover previews or other <video>s.
@@ -65,8 +70,7 @@
   document.addEventListener(
     "ended",
     (e) => {
-      if (closeBox.checked && isMain(e.target) && location.pathname === "/watch")
-        chrome.runtime.sendMessage("close");
+      if (closing() && isMain(e.target) && location.pathname === "/watch") chrome.runtime.sendMessage("close");
     },
     true
   );

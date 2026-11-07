@@ -20,15 +20,13 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
 });
 
 // Toolbar icon: show/hide the panel.
-chrome.action.onClicked.addListener(async (tab) => {
-  if (!/^https:\/\/www\.youtube\.com\//.test(tab.url)) return;
-  try {
-    await chrome.tabs.sendMessage(tab.id, "toggle");
-  } catch {
-    // Tab was open before the extension was loaded or reloaded: add the panel now.
-    const target = { tabId: tab.id };
-    await chrome.scripting.insertCSS({ target, files: ["ui.css"] });
-    await chrome.scripting.executeScript({ target, files: ["content.js"] });
-    chrome.tabs.sendMessage(tab.id, "toggle");
+chrome.action.onClicked.addListener((tab) => chrome.tabs.sendMessage(tab.id, "toggle").catch(() => {}));
+
+// Tabs already open at install/reload have no live content script (an old copy's
+// chrome.* calls just fail), so put a fresh one in every YouTube tab.
+chrome.runtime.onInstalled.addListener(async () => {
+  for (const { id: tabId } of await chrome.tabs.query({ url: "*://www.youtube.com/*" })) {
+    chrome.scripting.insertCSS({ target: { tabId }, files: ["ui.css"] }).catch(() => {});
+    chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] }).catch(() => {}); // discarded tabs
   }
 });
