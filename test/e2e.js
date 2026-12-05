@@ -29,7 +29,7 @@ async function launch() {
     enableExtensions: true,
     userDataDir: profile,
     args: ["--autoplay-policy=no-user-gesture-required", "--mute-audio"],
-    defaultViewport: { width: 1400, height: 900 },
+    defaultViewport: { width: 1280, height: 800 }, // Chrome Web Store screenshot size
   });
   UA = (await browser.userAgent()).replace("HeadlessChrome", "Chrome");
   cdp = await browser.target().createCDPSession();
@@ -76,7 +76,8 @@ const badge = async (p, want) => {
   console.log(`  (badge is "${text}", wanted "${want}")`);
   return false;
 };
-const shot = (p, name) => process.env.SHOTS && p.screenshot({ path: path.join(process.env.SHOTS, name) });
+const shot = async (p, name, sel) =>
+  process.env.SHOTS && (sel ? await p.$(sel) : p).screenshot({ path: path.join(process.env.SHOTS, name) });
 // Never return video.play()'s promise from these: it can stay pending forever.
 const vid = (p, fn) => p.$eval("#movie_player video", fn);
 const closes = async (p, seek = true, ms = 10000) => {
@@ -92,10 +93,13 @@ const closes = async (p, seek = true, ms = 10000) => {
     const pre = await browser.newPage();
     await pre.setUserAgent(UA);
     await pre.goto(ZOO, { waitUntil: "domcontentloaded" });
+    // A fresh profile's first YouTube visit reloads itself (&themeRefresh=1) ~2 s in: let it, or it races the install.
+    await pre.waitForNavigation({ timeout: 5000 }).catch(() => {});
     await pre.waitForSelector("#movie_player video");
     id = await browser.installExtension(EXT);
     await findWorker();
     await ready(pre);
+    await vid(pre, (v) => v.pause()); // or it ends by itself once the switch is ON, before step 5 uses this tab
     check("tab open before install: gets the panel, badge OFF", (await badge(pre, "OFF")) && (await openPanel(pre)));
 
     // 2. Reload the extension with the tab open (what you do after a code change), then tick.
@@ -167,7 +171,34 @@ const closes = async (p, seek = true, ms = 10000) => {
     check("video opened from search results: panel opens", await openPanel(s));
     check("video opened from search results: tab closes at end", await closes(s));
 
-    // 9. Chrome restart keeps the setting.
+    // 9. Playlist: YouTube plays the next video by itself, so only the last one closes the tab.
+    const pl = await open("https://www.youtube.com/watch_videos?video_ids=jNQXAC9IVRw,R6DiFlAXrS0");
+    check("playlist page has list=", new URL(pl.url()).searchParams.has("list"), pl.url());
+    const stayed = !(await closes(pl, true, 10000));
+    const next = !pl.isClosed() && await pl
+      .waitForFunction(() => new URLSearchParams(location.search).get("v") === "R6DiFlAXrS0" && document.querySelector("#movie_player video")?.duration > 0, { timeout: 10000 })
+      .then(() => true, () => false);
+    check("playlist: first video ends, tab stays and plays the next one", stayed && next, pl.isClosed() ? "(tab closed)" : pl.url());
+    if (!pl.isClosed()) check("playlist: tab closes after the last video", await closes(pl, true, 15000));
+
+    // README screenshots (assets/): English page, paused at 0:05 so the times are fixed.
+    if (process.env.SHOTS) {
+      const e = await open(ZOO + "&hl=en");
+      await e.bringToFront();
+      await openPanel(e);
+      await vid(e, (v) => { v.pause(); v.currentTime = 5; });
+      await sleep(1500);
+      const clip = await e.evaluate(() => { // player + panel, without the recommendations column
+        const [a, b] = ["#movie_player", "#dopo-yt"].map((s) => document.querySelector(s).getBoundingClientRect());
+        const x = Math.min(a.left, b.left) - 8, y = Math.min(a.top, b.top) - 8;
+        return { x, y, width: Math.max(a.right, b.right) + 8 - x, height: Math.max(a.bottom, b.bottom) + 8 - y };
+      });
+      await e.screenshot({ path: path.join(process.env.SHOTS, "screenshot.png"), clip });
+      await shot(e, "ui.png", "#dopo-yt");
+      await e.close();
+    }
+
+    // 10. Chrome restart keeps the setting.
     await browser.close();
     await launch();
     swTarget = null;

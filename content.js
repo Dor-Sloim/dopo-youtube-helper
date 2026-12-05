@@ -29,7 +29,7 @@
     el(
       "header",
       {},
-      "Dopo Youtube Helper",
+      "Dopo Helper for YouTube",
       el("button", { textContent: "✕", title: "Hide (or click the toolbar icon)", onclick: () => (ui.hidden = true) })
     ),
     el("p", {}, "Video length", len),
@@ -67,10 +67,16 @@
 
   // Media events don't bubble, but a capturing listener on document still sees them.
   document.addEventListener("timeupdate", (e) => render(e.target), true);
+  // In a playlist YouTube moves on to the next video by itself, so wait: if the page is still
+  // on the same video after 5 s, that was the last one.
+  // ponytail: fixed 5 s wait; read the playlist panel's position if slow loads ever close mid-playlist.
   document.addEventListener(
     "ended",
     (e) => {
-      if (closing() && isMain(e.target) && location.pathname === "/watch") chrome.runtime.sendMessage("close");
+      if (!isMain(e.target) || location.pathname !== "/watch") return;
+      const url = location.href;
+      const close = () => closing() && location.href === url && chrome.runtime.sendMessage("close");
+      new URLSearchParams(location.search).has("list") ? setTimeout(close, 5000) : close();
     },
     true
   );

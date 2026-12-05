@@ -10,3 +10,7 @@ Load unpacked in `chrome://extensions`; E2E: `node test\e2e.js` (see README). Gi
 - In headless E2E, `bringToFront()` before clicking, or the click hangs; simulate the reload button with a second `installExtension` (`chrome.runtime.reload()` loses the worker).
 - The user's YouTube is Hebrew/RTL: keep the panel `direction: ltr`.
 - Any extension UI must be reachable from the toolbar icon (a faint in-page pill was invisible on dark YouTube).
+- Name stays "X for YouTube" (store trademark rule: "YouTube" must not lead the product's own name). README holds the store listing answers.
+- A fresh profile's first YouTube visit reloads itself (`&themeRefresh=1`) ~2 s in: E2E step 1 waits for it, or the install races it (crashed 2 of 4 runs).
+- In a playlist `ended` fires for every item: the close waits 5 s and only fires if the URL didn't change. E2E tests it with an ad-hoc `watch_videos?video_ids=a,b` playlist.
+- README images: `$env:SHOTS = "<folder>"; node test\e2e.js`, then copy `screenshot.png` + `ui.png` into `assets/`.
